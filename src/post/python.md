@@ -9,6 +9,172 @@ Python优缺点
 - 解释型语言，更容易跨平台，能够在多种操作系统上运行。
 - Python 最主要的缺点是执行效率低（解释型语言的通病），如果更看重代码的执行效率，C、C++ 或 Go 可能是你更好的选择。
 
+## uv 管理环境
+
+[uv](https://docs.astral.sh/uv/) 是 Astral 出品的 Python 包与项目管理工具，用 Rust 写成，安装依赖和创建虚拟环境都很快。可以把它理解成：**pip + venv + pyenv + pip-tools** 的合体，日常用一套命令就能管 Python 版本、虚拟环境和依赖锁定。
+
+### 安装
+
+macOS / Linux：
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+Homebrew：
+
+```bash
+brew install uv
+```
+
+升级（独立安装器安装的 uv）：
+
+```bash
+uv self update
+```
+
+### 管理 Python 版本
+
+系统里没有合适的 Python 时，uv 会按需自动下载；也可以手动安装：
+
+```bash
+# 安装最新版
+uv python install
+
+# 安装指定版本 / 多版本
+uv python install 3.12
+uv python install 3.11 3.12
+
+# 查看已安装与可用版本
+uv python list
+
+# 升级某大版本到最新 patch
+uv python upgrade 3.12
+```
+
+### 初始化项目
+
+```bash
+# 在当前目录初始化
+uv init
+
+# 指定应用名 / Python 版本
+uv init my-app --python 3.12
+cd my-app
+```
+
+初始化后常见文件：
+
+| 文件 | 作用 |
+| --- | --- |
+| `pyproject.toml` | 项目元数据与依赖声明 |
+| `uv.lock` | 跨平台锁文件，应提交到 Git |
+| `.venv/` | 项目本地虚拟环境，不要提交 |
+| `README.md` / 入口脚本 | 脚手架生成的基础文件 |
+
+::: tip
+
+`uv.lock` 记录精确版本，保证不同机器安装结果一致；`.venv` 由 uv 本地生成，不要进版本库。
+
+:::
+
+### 虚拟环境
+
+项目模式下，uv 会在项目根目录维护 `.venv`，一般**不必手动建环境**。需要单独建环境时：
+
+```bash
+# 当前目录创建 .venv（可指定解释器）
+uv venv
+uv venv --python 3.12
+
+# 激活（可选；更推荐用 uv run）
+source .venv/bin/activate        # macOS / Linux
+# .venv\Scripts\activate         # Windows
+```
+
+### 依赖管理
+
+```bash
+# 添加 / 移除依赖（会改 pyproject.toml、更新 lock，并同步环境）
+uv add requests
+uv add 'requests==2.31.0'
+uv add flask --dev              # 开发依赖
+uv remove requests
+
+# 从 requirements.txt 迁入
+uv add -r requirements.txt
+
+# 手动同步环境 / 只更新锁文件
+uv sync
+uv lock
+
+# 升级某个包
+uv lock --upgrade-package requests
+```
+
+常用同步选项：
+
+```bash
+uv sync                 # 精确同步：装齐声明依赖，并移除多余包
+uv sync --inexact       # 保留环境里多装的包
+uv sync --no-dev        # 不同步开发依赖
+uv run --locked ...     # lock 过期则报错，不自动改
+uv run --frozen ...     # 不检查 lock 是否与 pyproject 一致
+```
+
+::: tip
+
+项目依赖用 `uv add` / `uv remove`，不要在项目环境里随便 `uv pip install`。临时多装一个包跑命令，用 `uv run --with` 或 `uvx`。
+
+:::
+
+### 运行命令
+
+`uv run` 会先确保 lock 与环境最新，再在项目环境里执行命令：
+
+```bash
+uv run python main.py
+uv run python -c "import requests; print(requests.__version__)"
+uv run -- flask run -p 3000
+
+# 临时额外依赖（不写入项目）
+uv run --with rich python script.py
+```
+
+也可以先 `uv sync`，再手动激活 `.venv` 后直接跑命令。
+
+### 工具与一次性脚本
+
+```bash
+# 全局工具（类似 pipx）
+uv tool install ruff
+uvx ruff check .
+
+# 指定 Python 跑一行 / 一个包
+uvx --python 3.12 python -c "print('hello')"
+```
+
+### 日常工作流速查
+
+```bash
+uv init my-app --python 3.12
+cd my-app
+uv add fastapi uvicorn
+uv run uvicorn main:app --reload
+
+# 换机器 / CI：有 lock 即可复现
+uv sync --frozen
+```
+
+| 场景 | 命令 |
+| --- | --- |
+| 新建项目 | `uv init` |
+| 装依赖 | `uv add <pkg>` |
+| 同步环境 | `uv sync` |
+| 跑脚本 / 服务 | `uv run ...` |
+| 管 Python 版本 | `uv python install / list` |
+| 临时跑 CLI | `uvx <tool>` |
+
 ## 变量
 
 ### 布尔型（`bool`）
@@ -172,6 +338,32 @@ for _ in range(3600):
 - `range(1, 101, 2)`：可以用来产生`1`到`100`的奇数，其中`2`是步长（跨度），即每次递增的值，`101`取不到。
 - `range(100, 0, -2)`：可以用来产生`100`到`1`的偶数，其中`-2`是步长（跨度），即每次递减的值，`0`取不到。
 
+#### 迭代时不要直接修改多项集
+
+很难正确地在迭代多项集的同时修改多项集的内容。更简单的做法是：**迭代多项集的副本**，或者**创建新的多项集**。
+
+```python
+# 创建示例多项集
+users = {'Hans': 'active', 'Éléonore': 'inactive', '景太郎': 'active'}
+
+# 策略：迭代一个副本
+for user, status in users.copy().items():
+    if status == 'inactive':
+        del users[user]
+
+# 策略：创建一个新多项集
+active_users = {}
+for user, status in users.items():
+    if status == 'active':
+        active_users[user] = status
+```
+
+::: tip
+
+一边 `for` 遍历字典 / 列表，一边 `del` 或增删元素，容易漏元素、抛异常或结果不可预期。优先用副本迭代，或筛出结果放到新容器里。
+
+:::
+
 ### while循环
 
 如果要构造循环结构但是又不能确定循环重复的次数，我们推荐使用`while`循环。`while`循环通过布尔值或能产生布尔值的表达式来控制循环，当布尔值或表达式的值为`True`时，循环体（`while`语句下方保持相同缩进的代码块）中的语句就会被重复执行，当表达式的值为`False`时，结束循环。
@@ -197,6 +389,64 @@ print(total)
 
 关键字`continue`，它可以用来放弃本次循环后续的代码直接让循环进入下一轮
 
+### 循环的 else 子句
+
+`for` / `while` 都可以带 `else`，但语义和 `if-else` 不同：
+
+- 在 `for` 循环中，`else` 会在循环**正常结束最后一次迭代之后**执行，即**没有执行 `break`** 时才会进入。
+- 在 `while` 循环中，`else` 会在循环条件变为假值后执行；同样，若中途 `break` 跳出，则**不会**执行 `else`。
+
+```python
+# for：没找到时走 else
+for n in range(2, 10):
+    for x in range(2, n):
+        if n % x == 0:
+            print(n, '等于', x, '*', n // x)
+            break
+    else:
+        # 循环中没有执行 break，说明 n 是质数
+        print(n, '是质数')
+
+# while：条件变假后走 else；若 break 则跳过 else
+i = 0
+while i < 3:
+    print(i)
+    i += 1
+else:
+    print('while 正常结束')
+```
+
+::: tip
+
+可以把循环的 `else` 理解成「**未被 break 打断**」时的收尾分支，常用来写「搜索未命中」这类逻辑。
+
+:::
+
+## pass 语句
+
+`pass` 语句不执行任何动作。语法上需要一个语句，但程序毋需执行任何动作时，可以使用该语句。常用于函数、类、分支等需要占位的场景。
+
+```python
+# 占位：先搭好结构，稍后再写实现
+def handle_event(event):
+    pass
+
+class EmptyClass:
+    pass
+
+# 分支里暂时什么都不做
+if True:
+    pass
+else:
+    print('不会走到这里')
+```
+
+::: tip
+
+`pass` 是空操作；`...`（`Ellipsis`）有时也会用来占位，但语义不同。需要「什么都不做又满足语法」时用 `pass`。
+
+:::
+
 ## 列表
 
 ### 创建列表
@@ -220,6 +470,38 @@ items5 = list('hello')
 print(items4)  # [1, 2, 3, 4, 5, 6, 7, 8, 9]
 print(items5)  # ['h', 'e', 'l', 'l', 'o']
 ```
+
+### 赋值与引用
+
+Python 中的**简单赋值绝不会复制数据**。把一个列表赋给变量时，变量只是**引用**现有的列表；通过其中一个变量对列表的修改，会被引用它的所有其他变量看到。
+
+```python
+a = [1, 2, 3]
+b = a          # b 与 a 指向同一个列表，不是拷贝
+b.append(4)
+print(a)       # [1, 2, 3, 4]
+print(b)       # [1, 2, 3, 4]
+print(a is b)  # True，是同一个对象
+```
+
+如果需要一份独立的列表，可以用切片、`list()` 或 `copy` 模块做拷贝：
+
+```python
+a = [1, 2, 3]
+b = a[:]       # 浅拷贝，得到新列表
+# b = list(a)
+# b = a.copy()
+b.append(4)
+print(a)       # [1, 2, 3]
+print(b)       # [1, 2, 3, 4]
+print(a is b)  # False
+```
+
+::: tip
+
+`a is b` 判断是否为**同一对象**；`a == b` 判断**值是否相等**。嵌套列表若要连内部对象一并拷贝，需使用 `copy.deepcopy()`。
+
+:::
 
 ### 列表的运算
 
@@ -827,6 +1109,60 @@ def make_judgement(*, a, b, c):
 # TypeError: make_judgement() takes 0 positional arguments but 3 were given
 # print(make_judgement(1, 2, 3))
 ```
+
+### 作用域与符号表
+
+函数在**执行**时使用函数局部变量符号表，所有函数变量赋值都存在局部符号表中。引用变量时，查找顺序是：
+
+1. 局部符号表
+2. 外层函数局部符号表
+3. 全局符号表
+4. 内置名称符号表
+
+因此，尽管可以引用全局变量和外层函数的变量，但最好不要在函数内直接赋值（除非是 `global` 语句定义的全局变量，或 `nonlocal` 语句定义的外层函数变量）。
+
+```python
+x = 10  # 全局
+
+def outer():
+    y = 20  # 外层函数局部
+
+    def inner():
+        z = 30          # 局部
+        print(z, y, x)  # 依次：局部 → 外层 → 全局
+        # y = 21        # 直接赋值会当成新建局部变量，而不是改外层的 y
+        # x = 11        # 同理，不会改全局 x
+
+    inner()
+
+outer()
+```
+
+要用赋值修改外层 / 全局名字时，显式声明：
+
+```python
+count = 0
+
+def bump_global():
+    global count
+    count += 1
+
+def make_counter():
+    n = 0
+
+    def inc():
+        nonlocal n
+        n += 1
+        return n
+
+    return inc
+```
+
+::: tip
+
+查找顺序常记作 **LEGB**：Local → Enclosing → Global → Built-in。只读外层变量一般没问题；一旦赋值，默认写的是局部名字。
+
+:::
 
 ### 可变参数
 

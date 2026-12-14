@@ -1073,7 +1073,30 @@ def make_judgement(a, b, c):
 ```python
 print(make_judgement(1, 2, 3))  # False
 print(make_judgement(4, 5, 6))  # True
+# print(make_judgement(1, 2))  # TypeError: missing 1 required positional argument: 'c'
 ```
+
+::: tip
+
+Python 函数有**必选参数**：未提供默认值的参数，调用时必须传入，少传会直接 `TypeError`。JavaScript 没有这种硬性必选：少传的参数默认为 `undefined`，除非自己在函数里校验。
+
+```python
+def f(a, b=0):   # a 必选，b 可选
+    return a + b
+
+f(1)      # OK → 1
+f()       # TypeError: missing 1 required positional argument: 'a'
+```
+
+```js
+function f(a, b = 0) {
+  return a + b
+}
+f()       // OK → NaN（a 为 undefined）
+f(1)      // OK → 1
+```
+
+:::
 
 如果不想按照从左到右的顺序依次给出`a`、`b`、`c` 三个参数的值，也可以使用关键字参数，通过“参数名=参数值”的形式为函数传入参数，如下所示。
 
@@ -1081,35 +1104,6 @@ print(make_judgement(4, 5, 6))  # True
 print(make_judgement(b=2, c=3, a=1))  # False
 print(make_judgement(c=6, b=4, a=5))  # True
 ```
-
-在定义函数时，我们可以在参数列表中用`/`设置**强制位置参数**（*positional-only arguments*），用`*`设置**命名关键字参数**。所谓强制位置参数，就是调用函数时只能按照参数位置来接收参数值的参数；而命名关键字参数只能通过“参数名=参数值”的方式来传递和接收参数，大家可以看看下面的例子。
-
-```python
-# /前面的参数是强制位置参数
-def make_judgement(a, b, c, /):
-    """判断三条边的长度能否构成三角形"""
-    return a + b > c and b + c > a and a + c > b
-
-
-# 下面的代码会产生TypeError错误，错误信息提示“强制位置参数是不允许给出参数名的”
-# TypeError: make_judgement() got some positional-only arguments passed as keyword arguments
-# print(make_judgement(b=2, c=3, a=1))
-```
-
-> **说明**：强制位置参数是 Python 3.8 引入的新特性，在使用低版本的 Python 解释器时需要注意。
-
-```python
-# *后面的参数是命名关键字参数
-def make_judgement(*, a, b, c):
-    """判断三条边的长度能否构成三角形"""
-    return a + b > c and b + c > a and a + c > b
-
-
-# 下面的代码会产生TypeError错误，错误信息提示“函数没有位置参数但却给了3个位置参数”
-# TypeError: make_judgement() takes 0 positional arguments but 3 were given
-# print(make_judgement(1, 2, 3))
-```
-
 ### 作用域与符号表
 
 函数在**执行**时使用函数局部变量符号表，所有函数变量赋值都存在局部符号表中。引用变量时，查找顺序是：
@@ -1164,46 +1158,228 @@ def make_counter():
 
 :::
 
-### 可变参数
+### 实参传递：按值调用，值是引用
 
-Python 语言中可以通过星号表达式语法让函数支持可变参数。所谓可变参数指的是在调用函数时，可以向函数传入`0`个或任意多个参数。将来我们以团队协作的方式开发商业项目时，很有可能要设计函数给其他人使用，但有的时候我们并不知道函数的调用者会向该函数传入多少个参数，这个时候可变参数就能派上用场。
+调用函数时，会把实参引入被调函数的**局部符号表**；实参用**按值调用**传递，这里的「值」始终是对象的**引用**，而不是对象内容的拷贝。函数再调用别的函数时，会为那次调用再创建一张新的局部符号表。
 
-下面的代码演示了如何使用可变位置参数实现对任意多个数求和的`add`函数，调用函数时传入的参数会保存到一个元组，通过对该元组的遍历，可以获取传入函数的参数。
-
-```python
-# 用星号表达式来表示args可以接收0个或任意多个参数
-# 调用函数时传入的n个参数会组装成一个n元组赋给args
-# 如果一个参数都没有传入，那么args会是一个空元组
-def add(*args):
-    total = 0
-    # 对保存可变参数的元组进行循环遍历
-    for val in args:
-        # 对参数进行了类型检查（数值型的才能求和）
-        if type(val) in (int, float):
-            total += val
-    return total
-
-
-# 在调用add函数时可以传入0个或任意多个参数
-print(add())         # 0
-print(add(1))        # 1
-print(add(1, 2, 3))  # 6
-print(add(1, 2, 'hello', 3.45, 6))  # 12.45
-```
-
-如果我们希望通过“参数名=参数值”的形式传入若干个参数，具体有多少个参数也是不确定的，我们还可以给函数添加可变关键字参数，把传入的关键字参数组装到一个字典中，代码如下所示。
+更直白地说：形参是一个**新的局部名字**，指向调用方传进来的同一个对象。
 
 ```python
-# 参数列表中的**kwargs可以接收0个或任意多个关键字参数
-# 调用函数时传入的关键字参数会组装成一个字典（参数名是字典中的键，参数值是字典中的值）
-# 如果一个关键字参数都没有传入，那么kwargs会是一个空字典
-def foo(*args, **kwargs):
-    print(args)
-    print(kwargs)
+def rebind(x):
+    x = [9, 9]   # 只改局部名字指向，外面的 a 不变
 
+def mutate(x):
+    x.append(3)  # 改的是同一个列表，外面能看到
 
-foo(3, 2.1, True, name='骆昊', age=43, gpa=4.95)
+a = [1, 2]
+rebind(a)
+print(a)  # [1, 2]
+
+mutate(a)
+print(a)  # [1, 2, 3]
 ```
+
+数字、布尔也一样**不会拷贝一份数值**，传的仍是对象引用。它们是**不可变**的：函数里没法改「同一个」`int` / `bool`，只能让局部名字指向别的对象，所以调用方变量看起来总像没被改过。
+
+```python
+def f(n, flag):
+    n = n + 1       # 局部 n 指向新的 int
+    flag = False    # 局部 flag 改指向
+    # 外面的 a、b 不变
+
+a, b = 1, True
+f(a, b)
+print(a, b)  # 1 True
+```
+
+### 关键字参数调用规则
+
+函数调用时，关键字参数有几条规则：
+
+1. **必须跟在位置参数后面**（位置参数不能写在关键字参数之后）。
+2. **名字必须是函数接受的参数**；多出来的名字会报错。
+3. **顺序不重要**（包括必选参数也可以只用关键字传入）。
+4. **同一个参数不能多次赋值**（既按位置又按关键字，或关键字写两次都不行）。
+
+```python
+def parrot(voltage, state='a stiff', action='voom', type='Norwegian Blue'):
+    print('-- This parrot wouldn\'t', action, end=' ')
+    print('if you put', voltage, 'volts through it.')
+    print('-- Lovely plumage, the', type)
+    print('-- It\'s', state, '!')
+
+parrot(1000)                                          # 1 个位置参数
+parrot(voltage=1000)                                  # 1 个关键字参数（必选也行）
+parrot(voltage=1000000, action='VOOOOOM')             # 2 个关键字参数
+parrot(action='VOOOOOM', voltage=1000000)             # 关键字顺序可调换
+parrot('a thousand', state='pushing up the daisies')  # 1 位置 + 1 关键字
+
+# 无效调用：
+# parrot()                        # 缺少必选参数 voltage
+# parrot(voltage=5.0, 'dead')     # 关键字后面又跟位置参数
+# parrot(110, voltage=220)        # 同一个参数多次赋值
+# parrot(actor='John Cleese')     # actor 不是有效参数
+```
+### `*name` 与 `**name`
+
+当存在形式为 `**name` 的**最后一个形参**时，它会接受一个**字典**，其中包含与正式形参对应之外的所有关键字参数。
+
+它可以与 `*name` 形式的形参组合使用：`*name` 接受包含正式形参列表以外的位置参数的 **tuple**。注意：`*name` **必须出现在** `**name` **之前**。
+
+```python
+def cheeseshop(kind, *arguments, **keywords):
+    print('-- Do you have any', kind, '?')
+    print("-- I'm sorry, we're all out of", kind)
+    for arg in arguments:
+        print(arg)
+    print('-' * 40)
+    for kw in keywords:
+        print(kw, ':', keywords[kw])
+
+cheeseshop(
+    'Limburger',
+    "It's very runny, sir.",
+    "It's really very, VERY runny, sir.",
+    shopkeeper='Michael Palin',
+    client='John Cleese',
+    sketch='Cheese Shop Sketch',
+)
+```
+
+运行后大致会输出：
+
+```text
+-- Do you have any Limburger ?
+-- I'm sorry, we're all out of Limburger
+It's very runny, sir.
+It's really very, VERY runny, sir.
+----------------------------------------
+shopkeeper : Michael Palin
+client : John Cleese
+sketch : Cheese Shop Sketch
+```
+
+::: tip
+
+- `kind`：匹配正式形参
+- `*arguments`：多出来的位置参数 → 元组
+- `**keywords`：多出来的关键字参数 → 字典  
+形参顺序固定为：普通形参 → `*name` → `**name`。
+
+:::
+
+### 特殊参数
+
+默认情况下，参数可以按位置或显式关键字传递。为了让代码易读，可以用 `/` 和 `*` 限制传递方式，一看函数定义就知道参数是**仅限位置**、**位置或关键字**，还是**仅限关键字**。
+
+```python
+def f(pos1, pos2, /, pos_or_kwd, *, kwd1, kwd2):
+#     --------     ----------     ----------
+#     仅限位置      位置或关键字     仅限关键字
+```
+
+| 区域 | 按位置传 | 按关键字传 |
+| --- | --- | --- |
+| `/` **左边** | 能 | **不能** |
+| `/` 与 `*` **中间** | 能 | 能 |
+| `*` **右边** | **不能** | 能 |
+
+**仅限位置（`/` 左边）**：只能按位置传，不能写参数名。
+
+```python
+def greet(name, /):
+    print('hi', name)
+
+greet('Alice')        # OK
+# greet(name='Alice') # TypeError
+```
+
+**位置或关键字（中间，默认行为）**：两种写法都行。
+
+```python
+def add(a, b):
+    return a + b
+
+add(1, 2)       # OK
+add(a=1, b=2)   # OK
+add(1, b=2)     # OK
+```
+
+**仅限关键字（`*` 右边）**：必须写参数名，不能只靠位置。
+
+```python
+def connect(host, *, port=80, timeout=30):
+    print(host, port, timeout)
+
+connect('localhost')             # OK
+connect('localhost', port=443)   # OK
+# connect('localhost', 443)      # TypeError
+```
+
+合在一起：
+
+```python
+def f(pos1, pos2, /, pos_or_kwd, *, kwd1, kwd2):
+    print(pos1, pos2, pos_or_kwd, kwd1, kwd2)
+
+f(1, 2, 3, kwd1=4, kwd2=5)            # OK
+f(1, 2, pos_or_kwd=3, kwd1=4, kwd2=5) # OK
+# f(pos1=1, pos2=2, pos_or_kwd=3, kwd1=4, kwd2=5)  # 不行：pos1/pos2 不能关键字
+# f(1, 2, 3, 4, 5)                                  # 不行：kwd1/kwd2 不能只靠位置
+```
+
+::: tip
+
+一句话：`/` = 左边只能位置；`*` = 右边只能关键字；中间两种都行。`/` 是 Python 3.8 引入的。
+
+:::
+
+#### `*` / `**` 解包
+
+解包就是用 `*` / `**` 把容器**拆开**：
+
+- **`*`**：把可迭代对象拆成**位置参数**（或赋值时拆开）
+- **`**`**：把字典拆成**关键字参数**（或合并字典）
+
+```python
+f(*[1, 2])               # → f(1, 2)
+f(**{'a': 1, 'b': 2})    # → f(a=1, b=2)
+
+a, *rest = [1, 2, 3]     # a=1, rest=[2, 3]
+{**d1, **d2}             # 合并两个字典
+
+foo(1, **{'name': 2})
+# 等价于
+foo(1, name=2)
+```
+
+注意方向相反：
+
+| 位置 | 作用 |
+| --- | --- |
+| 定义里 `*args` / `**kwargs` | **收集**多余参数 |
+| 调用时 `*` / `**` | **拆开**再传进去 |
+
+#### `/` 与 `**kwds` 同名不冲突
+
+没有 `/` 时，形参 `name` 既可位置又可关键字。若再传 `name=...`，会报「同一个参数多次赋值」：
+
+```python
+def foo(name, **kwds):
+    return 'name' in kwds
+
+# foo(1, **{'name': 2})  # TypeError: got multiple values for argument 'name'
+```
+
+加上 `/` 后，`name` 变成**仅限位置**：位置实参只填形参 `name`；关键字里的 `name=` 不再对应这个形参，而是进 `**kwds`：
+
+```python
+def foo(name, /, **kwds):
+    return 'name' in kwds
+
+foo(1, **{'name': 2})  # True：形参 name=1，kwds={'name': 2}
+```
+
 
 ### 用模块管理函数
 
